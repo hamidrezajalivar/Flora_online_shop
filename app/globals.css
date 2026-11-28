@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-forest: #193D32;
+  --color-forest-deep: #122D25;
+  --color-sage: #91A995;
+  --color-cream: #F5F0E6;
+  --color-gold: #BD8D55;
+  --color-terracotta: #B9755C;
+  --color-charcoal: #292D29;
+  --color-soft-border: #E8E2D7;
+
+  --font-sans: var(--font-vazirmatn), "Vazirmatn", system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-playfair), "Playfair Display", Georgia, serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    font-family: var(--font-vazirmatn), "Vazirmatn", system-ui, sans-serif;
+    background-color: #F5F0E6;
+    color: #292D29;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark body {
+    background-color: #0F1B17;
+    color: #F3EFE6;
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+}
+
+.font-flora-brand {
+  font-family: var(--font-playfair), "Playfair Display", Georgia, serif;
+  letter-spacing: 0.14em;
+}
+
+.tabular-nums-fa {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

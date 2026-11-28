@@ -1,0 +1,6 @@
+{
+  "name": "FLORA — فروشگاه لوکس گل و گیاه",
+  "description": "فلورا؛ فروشگاه اینترنتی تخصصی گل و گیاه آپارتمانی، دسته‌گل‌های لوکس و اکسسوری‌های باغبانی با ارسال سریع به سراسر ایران",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
