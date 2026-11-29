@@ -53,13 +53,19 @@ export default function CategoryStrip({ categories }: CategoryStripProps) {
               </div>
             </div>
 
-            <div className="space-y-0.5">
+            <div className="space-y-0.5 max-w-[140px]">
               <h3 className="text-sm font-semibold text-[#292D29] dark:text-[#F3EFE6] group-hover:text-[#193D32] dark:group-hover:text-[#BD8D55] transition-colors">
                 {category.name}
               </h3>
-              <p className="text-xs text-[#292D29]/55 dark:text-[#B4C2B7] tabular-nums-fa">
-                {toPersianDigits(category.productCount)} اثر منتخب
-              </p>
+              {category.productCount > 0 ? (
+                <p className="text-xs text-[#292D29]/55 dark:text-[#B4C2B7] tabular-nums-fa">
+                  {toPersianDigits(category.productCount)} اثر منتخب
+                </p>
+              ) : (
+                <p className="text-xs text-[#292D29]/55 dark:text-[#B4C2B7] line-clamp-1">
+                  {category.description}
+                </p>
+              )}
             </div>
           </Link>
         ))}

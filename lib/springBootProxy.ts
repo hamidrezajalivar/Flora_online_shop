@@ -1,14 +1,35 @@
 /**
  * Server-only bridge for the Java Spring Boot + Oracle REST API.
- * Set SPRING_BOOT_API_URL in the server environment (e.g. https://api.flora.ir/api/v1)
+ * Set SPRING_BOOT_API_URL in the server environment (default for products: http://192.168.10.40:4000)
  * to route Next.js Route Handlers and Server Components to the Spring Boot backend.
- * When unset, FLORA falls back to isolated local seed data for development/preview.
+ * When unreachable during development/preview, FLORA falls back to isolated local seed data.
  */
 
+export const DEFAULT_BACKEND_BASE_URL = 'http://192.168.10.40:4000';
+
+const UNREACHABLE_COOLDOWN_MS = 5000;
+const unreachableUntilByOrigin = new Map<string, number>();
+
+function normalizeBaseUrl(rawUrl: string | undefined): string | null {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return trimmed.replace(/\/+$/, '');
+  } catch {
+    return null;
+  }
+}
+
 export function getSpringBootBaseUrl(): string | null {
-  const url = process.env.SPRING_BOOT_API_URL?.trim();
-  if (!url) return null;
-  return url.replace(/\/+$/, '');
+  return normalizeBaseUrl(process.env.SPRING_BOOT_API_URL);
+}
+
+export function getProductsApiBaseUrl(): string {
+  return getSpringBootBaseUrl() ?? DEFAULT_BACKEND_BASE_URL;
 }
 
 export function isSpringBootConfigured(): boolean {
@@ -16,28 +37,47 @@ export function isSpringBootConfigured(): boolean {
 }
 
 export interface SpringFetchOptions extends Omit<RequestInit, 'headers'> {
+  baseUrl?: string;
   headers?: Record<string, string>;
   bearerToken?: string;
   revalidateSeconds?: number;
   timeoutMs?: number;
+  bypassCircuitBreaker?: boolean;
 }
 
 export async function springBootFetch<T>(
   path: string,
   options: SpringFetchOptions = {}
 ): Promise<T> {
-  const baseUrl = getSpringBootBaseUrl();
+  const {
+    baseUrl: baseUrlOverride,
+    headers = {},
+    bearerToken,
+    revalidateSeconds,
+    timeoutMs = 3000,
+    bypassCircuitBreaker = false,
+    ...rest
+  } = options;
+
+  const baseUrl = normalizeBaseUrl(baseUrlOverride) ?? getSpringBootBaseUrl();
   if (!baseUrl) {
     throw new Error('SPRING_BOOT_API_URL is not configured.');
   }
 
-  const {
-    headers = {},
-    bearerToken,
-    revalidateSeconds,
-    timeoutMs = 10000,
-    ...rest
-  } = options;
+  if (
+    process.env.NEXT_PHASE === 'phase-production-build' &&
+    !process.env.SPRING_BOOT_API_URL?.trim() &&
+    baseUrl === DEFAULT_BACKEND_BASE_URL
+  ) {
+    throw new Error('Skipping default LAN backend fetch during static build phase.');
+  }
+
+  if (!bypassCircuitBreaker) {
+    const cooldownUntil = unreachableUntilByOrigin.get(baseUrl);
+    if (cooldownUntil && Date.now() < cooldownUntil) {
+      throw new Error('Backend temporarily unreachable (circuit open).');
+    }
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -63,6 +103,8 @@ export async function springBootFetch<T>(
         : { cache: 'no-store' }),
     });
 
+    unreachableUntilByOrigin.delete(baseUrl);
+
     if (!response.ok) {
       let message = `Spring Boot API error (${response.status})`;
       try {
@@ -81,6 +123,16 @@ export async function springBootFetch<T>(
     }
 
     return (await response.json()) as T;
+  } catch (error) {
+    const hasHttpStatus =
+      typeof error === 'object' &&
+      error !== null &&
+      'status' in error &&
+      typeof (error as { status?: unknown }).status === 'number';
+    if (!hasHttpStatus) {
+      unreachableUntilByOrigin.set(baseUrl, Date.now() + UNREACHABLE_COOLDOWN_MS);
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
   }

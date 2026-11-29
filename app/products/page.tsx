@@ -1,5 +1,5 @@
 import ProductCatalogClient from '@/components/product/ProductCatalogClient';
-import { getCategories, getProducts } from '@/services/server/catalog.repository';
+import { getCategoriesPage, getProducts } from '@/services/server/catalog.repository';
 import type { SortOption } from '@/types/flora';
 
 interface ProductsPageProps {
@@ -18,8 +18,8 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   const sortBy = params.sortBy || 'popular';
   const page = Number(params.page || '1') || 1;
 
-  const [categories, initialData] = await Promise.all([
-    getCategories(),
+  const [categoriesPage, initialData] = await Promise.all([
+    getCategoriesPage({ pageNo: 0, pageSize: 20 }),
     getProducts({
       search,
       category,
@@ -37,12 +37,13 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
           فروشگاه گل و گیاهان آپارتمانی
         </h1>
         <p className="text-sm text-[#292D29]/75 dark:text-[#B4C2B7] max-w-2xl">
-          تمامی گیاهان با خاک تخصصی، گلدان استاندارد و ضمانت سلامت تحویل داده می‌شوند.
+          تمامی گیاهان با خاک تخصصی، گلدان استاندارد و ضمانت سلامت تحویل داده میشوند.
         </p>
       </div>
 
       <ProductCatalogClient
-        categories={categories}
+        categories={categoriesPage.items}
+        initialCategoriesPage={categoriesPage}
         initialCategory={category}
         initialSearch={search}
         initialSortBy={sortBy}

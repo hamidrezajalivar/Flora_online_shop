@@ -22,16 +22,20 @@ export interface ProductReview {
 
 export interface Category {
   id: string;
+  categoryId?: number;
   slug: string;
   name: string;
   englishName: string;
   description: string;
   image: string;
   productCount: number;
+  deletedAt?: string | null;
+  deleted?: boolean;
 }
 
 export interface Product {
   id: string;
+  productId?: number;
   slug: string;
   name: string;
   botanicalName: string;
@@ -39,6 +43,7 @@ export interface Product {
   description: string;
   price: number;
   originalPrice?: number;
+  categoryId?: number;
   categorySlug: string;
   categoryName: string;
   images: string[];
@@ -52,6 +57,53 @@ export interface Product {
   potMaterial?: string;
   careSpecs?: PlantCareSpecs;
   reviews: ProductReview[];
+}
+
+export interface BackendProductRequestDto {
+  productName: string;
+  productPrice: number;
+  productCount: number;
+  productDescription: string;
+  categoryId: number;
+}
+
+export interface BackendProductDto {
+  productId: number;
+  productName: string;
+  productPrice: number;
+  productCount: number;
+  productDescription: string;
+  categoryId: number;
+  categoryName: string;
+  imageUrl: string;
+}
+
+export interface BackendProductsPageResponse {
+  content: BackendProductDto[];
+  pageNo: number;
+  pageSize: number;
+  totalElements: number;
+  totalPages: number;
+  message?: string;
+  last: boolean;
+}
+
+export interface BackendCategoryDto {
+  categoryName: string;
+  categoryDescription: string;
+  categoryId: number;
+  deletedAt: string | null;
+  deleted: boolean;
+}
+
+export interface BackendCategoriesPageResponse {
+  content: BackendCategoryDto[];
+  pageNo: number;
+  pageSize: number;
+  totalElements: number;
+  totalPages: number;
+  message?: string;
+  last: boolean;
 }
 
 export interface CartItem {
@@ -138,15 +190,31 @@ export interface ProductFilterParams {
   inStockOnly?: boolean;
   sortBy?: SortOption;
   page?: number;
+  pageNo?: number;
   pageSize?: number;
+}
+
+export interface LazyProductsQueryParams extends Omit<ProductFilterParams, 'page'> {
+  pageNo: number;
+  pageSize?: number;
+}
+
+export interface LazyCategoriesQueryParams {
+  pageNo: number;
+  pageSize?: number;
+  includeDeleted?: boolean;
 }
 
 export interface PaginatedResponse<T> {
   items: T[];
   total: number;
   page: number;
+  pageNo: number;
   pageSize: number;
+  totalElements: number;
   totalPages: number;
+  last: boolean;
+  message?: string;
 }
 
 export interface ApiError {
