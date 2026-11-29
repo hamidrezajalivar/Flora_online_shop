@@ -19,9 +19,17 @@ export function filterAndSortProducts(
     maxPrice,
     inStockOnly = false,
     sortBy = 'popular',
-    page = 1,
+    page,
+    pageNo,
     pageSize = 9,
   } = params;
+
+  const requestedPage =
+    typeof pageNo === 'number' && Number.isFinite(pageNo)
+      ? Math.max(0, Math.floor(pageNo)) + 1
+      : typeof page === 'number' && Number.isFinite(page)
+        ? Math.max(1, Math.floor(page))
+        : 1;
 
   const normalizedSearch = search.trim().toLowerCase();
 
@@ -68,19 +76,24 @@ export function filterAndSortProducts(
     }
   });
 
-  const safePageSize = Math.max(1, pageSize);
+  const safePageSize = Math.max(1, Math.floor(pageSize));
   const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / safePageSize));
-  const safePage = Math.min(Math.max(1, page), totalPages);
-  const startIndex = (safePage - 1) * safePageSize;
+  const safePage = Math.min(Math.max(1, requestedPage), totalPages);
+  const safePageNo = safePage - 1;
+  const startIndex = safePageNo * safePageSize;
   const items = filtered.slice(startIndex, startIndex + safePageSize);
 
   return {
     items,
     total,
     page: safePage,
+    pageNo: safePageNo,
     pageSize: safePageSize,
+    totalElements: total,
     totalPages,
+    last: safePage >= totalPages || total === 0,
+    message: 'OK',
   };
 }
 

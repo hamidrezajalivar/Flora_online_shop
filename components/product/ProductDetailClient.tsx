@@ -39,11 +39,12 @@ interface ProductDetailClientProps {
 }
 
 export default function ProductDetailClient({
-  product,
+  product: initialProduct,
   relatedProducts,
 }: ProductDetailClientProps) {
   const dispatch = useAppDispatch();
   const [mounted, setMounted] = useState(false);
+  const [product, setProduct] = useState<Product>(initialProduct);
   const wishlistIds = useAppSelector((state) => state.wishlist.productIds);
   const isWishlisted = mounted && wishlistIds.includes(product.id);
   const isOutOfStock = product.stockStatus === 'OUT_OF_STOCK' || product.stock <= 0;
@@ -51,7 +52,7 @@ export default function ProductDetailClient({
 
   const [selectedImage, setSelectedImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
-  const [reviews, setReviews] = useState<ProductReview[]>(product.reviews);
+  const [reviews, setReviews] = useState<ProductReview[]>(initialProduct.reviews);
   const [reviewerName, setReviewerName] = useState('');
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
@@ -60,6 +61,58 @@ export default function ProductDetailClient({
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Lazily fetch fresh product details via Swagger POST /products endpoint
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const hydrateDetails = async () => {
+      try {
+        const detail = await productService.fetchProductDetails(
+          {
+            productName: initialProduct.name,
+            productPrice: initialProduct.price,
+            productCount: initialProduct.stock,
+            productDescription: initialProduct.description,
+            categoryId: initialProduct.categoryId ?? 0,
+          },
+          controller.signal
+        );
+
+        if (controller.signal.aborted || !detail?.product) return;
+
+        setProduct((prev) => ({
+          ...prev,
+          productId: detail.productId ?? prev.productId,
+          name: detail.product.name || prev.name,
+          price: detail.product.price,
+          stock: detail.product.stock,
+          stockStatus: detail.product.stockStatus,
+          description: detail.product.description || prev.description,
+          categoryId: detail.categoryId ?? prev.categoryId,
+          categoryName: detail.product.categoryName || prev.categoryName,
+          images:
+            detail.product.images.length > 0 && detail.imageUrl
+              ? detail.product.images
+              : prev.images,
+        }));
+      } catch {
+        // Keep SSR-provided product details if request is aborted or backend is unreachable
+      }
+    };
+
+    void hydrateDetails();
+    return () => {
+      controller.abort();
+    };
+  }, [
+    initialProduct.id,
+    initialProduct.name,
+    initialProduct.price,
+    initialProduct.stock,
+    initialProduct.description,
+    initialProduct.categoryId,
+  ]);
 
   const handleAddToCart = () => {
     if (isOutOfStock) return;

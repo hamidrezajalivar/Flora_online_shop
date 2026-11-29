@@ -5,6 +5,14 @@ const nextConfig: NextConfig = {
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [640, 750, 828, 1080, 1200, 1440, 1920],
     imageSizes: [64, 96, 128, 256, 384],
+    remotePatterns: [
+      {
+        protocol: 'http',
+        hostname: '192.168.10.40',
+        port: '4000',
+        pathname: '/**',
+      },
+    ],
   },
 };
 

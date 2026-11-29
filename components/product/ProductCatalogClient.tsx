@@ -1,24 +1,25 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { SlidersHorizontal, Search, RotateCcw, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
+import { SlidersHorizontal, Search, RotateCcw, AlertCircle, Loader2, ChevronDown, CheckCircle2 } from 'lucide-react';
 import type { Category, PaginatedResponse, Product, SortOption } from '@/types/flora';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
   resetFilters,
   setCategory,
   setInStockOnly,
-  setPage,
   setPriceRange,
   setSearch,
   setSortBy,
 } from '@/store/slices/filterSlice';
-import { productService } from '@/services/product.service';
+import { useLazyProducts } from '@/hooks/useLazyProducts';
+import { useLazyCategories } from '@/hooks/useLazyCategories';
 import ProductCard from '@/components/product/ProductCard';
 import { toPersianDigits } from '@/lib/formatters';
 
 interface ProductCatalogClientProps {
   categories: Category[];
+  initialCategoriesPage?: PaginatedResponse<Category>;
   initialCategory?: string;
   initialSearch?: string;
   initialSortBy?: SortOption;
@@ -35,6 +36,7 @@ const PRICE_PRESETS = [
 
 export default function ProductCatalogClient({
   categories,
+  initialCategoriesPage,
   initialCategory = 'all',
   initialSearch = '',
   initialSortBy = 'popular',
@@ -45,9 +47,6 @@ export default function ProductCatalogClient({
   const filters = useAppSelector((state) => state.filters);
 
   const [initialized, setInitialized] = useState(false);
-  const [data, setData] = useState<PaginatedResponse<Product>>(initialData);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Sync route-provided initial props into Redux filterSlice on mount
@@ -58,53 +57,45 @@ export default function ProductCatalogClient({
     setInitialized(true);
   }, [dispatch, initialCategory, initialSearch, initialSortBy]);
 
-  // Fetch filtered/paginated results via modular productService whenever filters change
-  useEffect(() => {
-    if (!initialized) return;
+  const effectiveCategory = initialized ? filters.category : initialCategory;
+  const effectiveSearch = initialized ? filters.search : initialSearch;
+  const effectiveSortBy = initialized ? filters.sortBy : initialSortBy;
 
-    let cancelled = false;
-    const load = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const result = await productService.list({
-          search: filters.search || undefined,
-          category: filters.category,
-          minPrice: filters.minPrice ?? undefined,
-          maxPrice: filters.maxPrice ?? undefined,
-          inStockOnly: filters.inStockOnly,
-          sortBy: filters.sortBy,
-          page: filters.page,
-          pageSize: 6,
-        });
-        if (!cancelled) {
-          setData(result);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'خطا در دریافت محصولات.');
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    };
+  const {
+    items,
+    totalElements,
+    last,
+    hasMore,
+    isLoading,
+    isLoadingMore,
+    error,
+    loadMore,
+    refresh,
+    sentinelRef,
+  } = useLazyProducts({
+    initialData,
+    search: effectiveSearch,
+    category: effectiveCategory,
+    minPrice: filters.minPrice,
+    maxPrice: filters.maxPrice,
+    inStockOnly: filters.inStockOnly,
+    sortBy: effectiveSortBy,
+    pageSize: 6,
+    enabled: initialized,
+    autoLoadOnScroll: true,
+  });
 
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    initialized,
-    filters.search,
-    filters.category,
-    filters.minPrice,
-    filters.maxPrice,
-    filters.inStockOnly,
-    filters.sortBy,
-    filters.page,
-  ]);
+  const {
+    items: lazyCategories,
+    hasMore: hasMoreCategories,
+    isLoadingMore: isLoadingMoreCategories,
+    loadMore: loadMoreCategories,
+  } = useLazyCategories({
+    initialData: initialCategoriesPage,
+    initialItems: categories,
+    pageSize: 20,
+    enabled: !hideCategoryFilter,
+  });
 
   const handleReset = () => {
     dispatch(resetFilters());
@@ -112,6 +103,8 @@ export default function ProductCatalogClient({
       dispatch(setCategory(initialCategory));
     }
   };
+
+  const remainingCount = Math.max(0, totalElements - items.length);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -127,7 +120,7 @@ export default function ProductCatalogClient({
         </button>
 
         <span className="text-xs text-[#292D29]/70 dark:text-[#B4C2B7] tabular-nums-fa">
-          {toPersianDigits(data.total)} محصول
+          {toPersianDigits(totalElements)} محصول
         </span>
       </div>
 
@@ -194,7 +187,7 @@ export default function ProductCatalogClient({
               >
                 همه محصولات
               </button>
-              {categories.map((cat) => (
+              {lazyCategories.map((cat) => (
                 <button
                   key={cat.id}
                   type="button"
@@ -206,11 +199,23 @@ export default function ProductCatalogClient({
                   }`}
                 >
                   <span>{cat.name}</span>
-                  <span className="text-xs opacity-70 tabular-nums-fa">
-                    {toPersianDigits(cat.productCount)}
-                  </span>
+                  {cat.productCount > 0 && (
+                    <span className="text-xs opacity-70 tabular-nums-fa">
+                      {toPersianDigits(cat.productCount)}
+                    </span>
+                  )}
                 </button>
               ))}
+              {hasMoreCategories && (
+                <button
+                  type="button"
+                  disabled={isLoadingMoreCategories}
+                  onClick={() => void loadMoreCategories()}
+                  className="w-full text-center px-3 py-2 rounded-xl text-xs font-medium text-[#193D32] dark:text-[#BD8D55] hover:bg-[#F5F0E6] dark:hover:bg-[#1F352E] transition-colors disabled:opacity-50"
+                >
+                  {isLoadingMoreCategories ? 'در حال بارگذاری...' : 'نمایش دسته‌بندی‌های بیشتر'}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -265,7 +270,7 @@ export default function ProductCatalogClient({
         {/* Top Sort & Result Summary Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-white dark:bg-[#162621] border border-[#E8E2D7] dark:border-[#243A32]">
           <p className="text-sm text-[#292D29]/75 dark:text-[#B4C2B7] tabular-nums-fa">
-            نمایش {toPersianDigits(data.items.length)} از {toPersianDigits(data.total)} اثر گیاهی
+            نمایش {toPersianDigits(items.length)} از {toPersianDigits(totalElements)} اثر گیاهی
           </p>
 
           <div className="flex items-center gap-3">
@@ -302,7 +307,7 @@ export default function ProductCatalogClient({
             </div>
             <button
               type="button"
-              onClick={handleReset}
+              onClick={() => void refresh()}
               className="h-9 px-4 rounded-xl bg-[#B9755C] text-white text-xs font-semibold"
             >
               تلاش مجدد
@@ -310,8 +315,8 @@ export default function ProductCatalogClient({
           </div>
         )}
 
-        {/* Loading State */}
-        {loading ? (
+        {/* Initial Loading State */}
+        {isLoading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
             {[1, 2, 3, 4, 5, 6].map((idx) => (
               <div
@@ -327,7 +332,7 @@ export default function ProductCatalogClient({
               </div>
             ))}
           </div>
-        ) : data.items.length === 0 ? (
+        ) : items.length === 0 ? (
           /* Empty State */
           <div className="rounded-2xl bg-white dark:bg-[#162621] border border-[#E8E2D7] dark:border-[#243A32] p-12 text-center space-y-4">
             <h3 className="text-lg font-semibold text-[#193D32] dark:text-[#F5F0E6]">
@@ -345,58 +350,63 @@ export default function ProductCatalogClient({
             </button>
           </div>
         ) : (
-          /* Product Grid */
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
-            {data.items.map((product, index) => (
-              <ProductCard key={product.id} product={product} priority={index === 0} />
-            ))}
-          </div>
-        )}
+          /* Product Grid with Incremental Lazy-Loaded Items */
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              {items.map((product, index) => (
+                <ProductCard key={product.id} product={product} priority={index === 0} />
+              ))}
 
-        {/* Pagination */}
-        {data.totalPages > 1 && (
-          <nav
-            aria-label="صفحه‌بندی محصولات"
-            className="flex items-center justify-center gap-2 pt-4"
-          >
-            <button
-              type="button"
-              disabled={data.page <= 1}
-              onClick={() => dispatch(setPage(data.page - 1))}
-              aria-label="صفحه قبل"
-              className="h-10 px-3 rounded-xl bg-white dark:bg-[#162621] border border-[#E8E2D7] dark:border-[#243A32] text-sm flex items-center gap-1 disabled:opacity-40"
-            >
-              <ChevronRight className="w-4 h-4" />
-              <span>قبلی</span>
-            </button>
+              {isLoadingMore &&
+                [1, 2, 3].map((idx) => (
+                  <div
+                    key={`lazy-skeleton-${idx}`}
+                    aria-hidden="true"
+                    className="rounded-2xl bg-white dark:bg-[#162621] border border-[#E8E2D7] dark:border-[#243A32] overflow-hidden animate-pulse"
+                  >
+                    <div className="aspect-[4/3] bg-[#E8E2D7] dark:bg-[#243A32]" />
+                    <div className="p-5 space-y-3">
+                      <div className="h-3 w-1/3 bg-[#E8E2D7] dark:bg-[#243A32] rounded" />
+                      <div className="h-5 w-4/5 bg-[#E8E2D7] dark:bg-[#243A32] rounded" />
+                      <div className="h-8 w-full bg-[#E8E2D7] dark:bg-[#243A32] rounded mt-4" />
+                    </div>
+                  </div>
+                ))}
+            </div>
 
-            {Array.from({ length: data.totalPages }, (_, i) => i + 1).map((pageNum) => (
-              <button
-                key={pageNum}
-                type="button"
-                onClick={() => dispatch(setPage(pageNum))}
-                aria-current={data.page === pageNum ? 'page' : undefined}
-                className={`w-10 h-10 rounded-xl text-sm font-medium tabular-nums-fa transition-colors ${
-                  data.page === pageNum
-                    ? 'bg-[#193D32] dark:bg-[#BD8D55] text-[#F5F0E6] dark:text-[#0F1B17]'
-                    : 'bg-white dark:bg-[#162621] border border-[#E8E2D7] dark:border-[#243A32] hover:border-[#193D32]'
-                }`}
-              >
-                {toPersianDigits(pageNum)}
-              </button>
-            ))}
-
-            <button
-              type="button"
-              disabled={data.page >= data.totalPages}
-              onClick={() => dispatch(setPage(data.page + 1))}
-              aria-label="صفحه بعد"
-              className="h-10 px-3 rounded-xl bg-white dark:bg-[#162621] border border-[#E8E2D7] dark:border-[#243A32] text-sm flex items-center gap-1 disabled:opacity-40"
-            >
-              <span>بعدی</span>
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-          </nav>
+            {/* Lazy Load Sentinel & Manual Load More Control */}
+            <div ref={sentinelRef} className="pt-4 flex flex-col items-center justify-center gap-3">
+              {hasMore ? (
+                <button
+                  type="button"
+                  disabled={isLoadingMore}
+                  onClick={() => void loadMore()}
+                  className="h-11 px-6 rounded-xl bg-white dark:bg-[#162621] border border-[#193D32]/25 dark:border-[#BD8D55]/40 text-[#193D32] dark:text-[#F5F0E6] hover:bg-[#193D32] hover:text-[#F5F0E6] dark:hover:bg-[#BD8D55] dark:hover:text-[#0F1B17] text-sm font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-60 tabular-nums-fa"
+                >
+                  {isLoadingMore ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>در حال بارگذاری محصولات بیشتر...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        بارگذاری محصولات بیشتر ({toPersianDigits(remainingCount)} مورد باقی‌مانده)
+                      </span>
+                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+              ) : (
+                last && (
+                  <p className="text-xs text-[#292D29]/60 dark:text-[#B4C2B7] inline-flex items-center gap-1.5 tabular-nums-fa">
+                    <CheckCircle2 className="w-4 h-4 text-[#193D32] dark:text-[#91A995]" aria-hidden="true" />
+                    <span>تمامی {toPersianDigits(totalElements)} محصول نمایش داده شد</span>
+                  </p>
+                )
+              )}
+            </div>
+          </>
         )}
       </div>
     </div>
